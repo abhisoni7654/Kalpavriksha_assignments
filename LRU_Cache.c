@@ -26,6 +26,15 @@ typedef struct LRUCache {
     Node *buckets[HASH_SIZE];
 } LRUCache;
 
+char *copyString(const char *str) {
+    size_t len = strlen(str) + 1;
+    char *copy = (char *)malloc(len);
+    if (copy != NULL) {
+        memcpy(copy, str, len);
+    }
+    return copy;
+}
+
 // keep negative keys within valid bucket range
 int hashKey(int key) {
     int idx = key % HASH_SIZE;
@@ -154,12 +163,10 @@ char *get(LRUCache *cache, int key) {
     }
     Node *node = mapGet(cache, key);
     if (node == NULL) {
-        printf("not found\n");
         return NULL;
     }
     // a successful access makes this key most recently used
     moveToFront(cache, node);
-    printf("found\n");
 
     return node->data;
 }
@@ -170,40 +177,44 @@ void put(LRUCache *cache, int key, const char *val) {
     }
     Node *existing = mapGet(cache, key);
     if (existing != NULL) {
-        free(existing->data);
-        existing->data = strdup(val);
-        moveToFront(cache, existing);
-
-        printf("Updated existing node.\n");
-        printQueue(cache);
-        return;
-    }
-    if (cache->size == cache->capacity) {
-        // make room by removing the least recently used entry
-        Node *lruNode = removeTail(cache);
-        if (lruNode != NULL) {
-            printf("EVICT -> Removed LRU key %d (%s)\n",lruNode->key, lruNode->data);
-            mapRemove(cache, lruNode->key);
-            free(lruNode->data);
-            free(lruNode);
-            cache->size--;
+        char *newData = copyString(val);
+        if (newData == NULL) {
+            printf("Error: Memory allocation failed.\n");
+            return;
         }
+        free(existing->data);
+        existing->data = newData;
+        moveToFront(cache, existing);
+        return;
     }
     Node *newNode = (Node *)malloc(sizeof(Node));
     if (newNode == NULL) {
         printf("Error: Memory allocation failed.\n");
         return;
     }
+    newNode->data = copyString(val);
+    if (newNode->data == NULL) {
+        printf("Error: Memory allocation failed.\n");
+        free(newNode);
+        return;
+    }
+    if (cache->size == cache->capacity) {
+        // make room by removing the least recently used entry
+        Node *lruNode = removeTail(cache);
+        if (lruNode != NULL) {
+            mapRemove(cache, lruNode->key);
+            free(lruNode->data);
+            free(lruNode);
+            cache->size--;
+        }
+    }
     newNode->key = key;
-    newNode->data = strdup(val);
     newNode->prev = NULL;
     newNode->next = NULL;
     newNode->hashNext = NULL;
     addToFront(cache, newNode);
     mapPut(cache, newNode);
     cache->size++;
-    printf("Inserted.\n");
-    printQueue(cache);
 }
 
 void freeCache(LRUCache *cache) {
